@@ -13,8 +13,6 @@ export const inOvice = window.parent !== window;
 function toParticipant(p, status) {
     return {
         id: String(p.id),
-        // メールは、組織のオーナーが許可した場合だけ、自分の分にだけ付いてくる
-        email: p.isSelf === true && typeof p.email === 'string' ? p.email : null,
         name: typeof p.name === 'string' ? p.name : '',
         objectId: p.objectId != null ? String(p.objectId) : '',
         objectType: p.objectType,

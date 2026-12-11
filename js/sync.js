@@ -322,39 +322,10 @@ export function pickLeader(participants) {
     return participants.map(p => p.id).sort()[0];
 }
 
-// 操作できる人
-// - operators（settings.json のメールアドレスの一覧）が空でなければ、一覧に載っている人だけ
-//   （近くにいれば、つながっていなくても、オブジェクトの種類にかかわらず操作できる）
-// - 一覧が空なら: ゲストは不可。動的オブジェクトは持ち主だけ、静的オブジェクトはつながっている（joined）人
-export function canControl(self, participants, operators = []) {
-    if (!self) return false;
-    if (operators.length > 0) {
-        const email = normalizeEmail(self.email);
-        return email !== null && operators.includes(email);
-    }
-    if (self.isVisitor) return false;
+// 操作できる人: ゲストは不可。動的オブジェクトは持ち主だけ、静的オブジェクトはつながっている（joined）人
+export function canControl(self, participants) {
+    if (!self || self.isVisitor) return false;
     const dynamic = self.objectType === 'dynamic' || participants.some(p => p.isHost);
     if (dynamic) return self.isHost === true;
     return self.status === 'joined';
-}
-
-// ===== 設定（settings.json） =====
-// 形式: { "operators": ["admin@example.com", ...] }。大文字・小文字は区別しない
-export const MAX_OPERATORS = 500;
-
-export function normalizeEmail(value) {
-    if (typeof value !== 'string') return null;
-    const e = value.trim().toLowerCase();
-    return e.length >= 3 && e.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(e) ? e : null;
-}
-
-export function parseSettings(json) {
-    const list = json && Array.isArray(json.operators) ? json.operators : [];
-    const operators = [];
-    for (const item of list) {
-        const e = normalizeEmail(item);
-        if (e && !operators.includes(e)) operators.push(e);
-        if (operators.length >= MAX_OPERATORS) break;
-    }
-    return { operators };
 }
