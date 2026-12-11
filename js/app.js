@@ -9,7 +9,7 @@
 import {
     emptyState, isNewer, sameVersion, sameContent, sanitizeState, safeUrl, titleFromUrl,
     advanceOnEnd, actPlay, actPause, actSeek, actSelect, actNext, actPrev, actAdd, actRemove,
-    actShuffle, actRepeat, actRate, parsePlaylist, stateFromPlaylist, pickLeader, canControl,
+    actShuffle, actRepeat, actRate, parsePlaylist, stateFromPlaylist, pickLeader, canControl, parseSettings,
 } from './sync.js';
 import { coverFor } from './cover.js';
 import { createOviceClient, inOvice } from './ovice.js';
@@ -26,6 +26,7 @@ const DRIFT_LOAD = 0.5;
 const DRIFT_ACTION = 0.75;
 const DRIFT_BEAT = 1.5;
 const PLAYLIST_URL = new URL('music/playlist.json', location.href).href;
+const SETTINGS_URL = new URL('settings.json', location.href).href;
 
 const $ = (id) => document.getElementById(id);
 const audio = $('audio-element');
@@ -92,6 +93,9 @@ let lastBeat = 0;
 let isSeeking = false;
 let pendingSeek = null;
 let playlistError = '';
+// 設定（settings.json）: 'loading' | 'ok' | 'error'。読み込むまでは誰も操作できない
+let settingsStatus = 'loading';
+let operators = [];               // 操作できる人のメールアドレス（空なら、ふつうの決まり）
 
 audio.volume = parseFloat(volumeSlider.value);
 
@@ -518,10 +522,26 @@ function renderStatus() {
     }
     statusEl.textContent = `近くに ${peers + 1} 人`;
     roleEl.classList.toggle('can', iCanControl);
+    roleEl.title = '';
     if (iCanControl) roleEl.textContent = '操作できます';
+    else if (settingsStatus === 'loading') roleEl.textContent = '設定を読み込み中…';
+    else if (settingsStatus === 'error') {
+        roleEl.textContent = '設定を読み込めないため聞くだけ';
+        roleEl.title = 'settings.json を読み込めませんでした。読み込めるまで、誰も操作できません。';
+    } else if (operators.length > 0 && !me.email) {
+        roleEl.textContent = 'メール未提供のため聞くだけ';
+        roleEl.title = '操作できる人をメールアドレスで決めていますが、oVice からメールアドレスが届いていません。'
+            + '組織のオーナーが、カスタムプラグインの設定でメールアドレスの提供を許可する必要があります。';
+    } else if (operators.length > 0) roleEl.textContent = '操作は登録された人だけ';
     else if (me.isVisitor) roleEl.textContent = 'ゲストは聞くだけ';
     else if (me.objectType === 'dynamic' || client.participants.some(p => p.isHost)) roleEl.textContent = '操作は持ち主だけ';
     else roleEl.textContent = 'つながると操作できます';
+}
+
+// 操作できるかを決め直す（oVice の外では、いつでも操作できる）
+function updateControl() {
+    if (!inOvice) iCanControl = true;
+    else iCanControl = settingsStatus === 'ok' && !!me && canControl(me, client.participants, operators);
 }
 
 // ===== oVice との同期 =====
@@ -537,9 +557,9 @@ function onParticipants({ self, participants }) {
     peers = list.filter(p => p.id !== self.id).length;
     leaderId = pickLeader(list);
     isLeader = leaderId === selfId;
-    iCanControl = canControl(self, participants);
+    updateControl();
     // 一覧は数秒おきに届く。表示が変わるときだけ描き直す（キューの作り直しでクリックを取りこぼさないように）
-    const key = [peers, iCanControl, self.status, self.isVisitor, self.isHost, self.objectType].join('|');
+    const key = [peers, iCanControl, self.status, self.isVisitor, self.isHost, self.objectType, self.email].join('|');
     if (key !== participantsKey) {
         participantsKey = key;
         render();
@@ -610,6 +630,27 @@ setInterval(() => {
         }
     }
 }, 500);
+
+// ===== 設定（操作できる人） =====
+// settings.json がなければ（404）、ふつうの決まりで操作できる人を決める。
+// ほかの理由で読み込めないときは、絞り込みを素通りさせないよう、誰も操作できないようにする
+async function loadSettings() {
+    try {
+        const res = await fetch(SETTINGS_URL, { cache: 'no-cache' });
+        if (res.status === 404) {
+            operators = [];
+        } else {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            operators = parseSettings(await res.json()).operators;
+        }
+        settingsStatus = 'ok';
+    } catch (err) {
+        console.warn('設定（settings.json）を読み込めませんでした:', err);
+        settingsStatus = 'error';
+    }
+    updateControl();
+    render();
+}
 
 // ===== プレイリスト =====
 async function loadPlaylist() {
@@ -704,4 +745,5 @@ function hideCover() {
 
 // ===== 開始 =====
 render();
+loadSettings();
 loadPlaylist();

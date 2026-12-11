@@ -4,7 +4,7 @@ import {
     emptyState, isNewer, sameVersion, sameContent, buildOrder, seededShuffle, nextSeed,
     advanceOnEnd, actPlay, actPause, actSeek, actSelect, actNext, actPrev, actAdd, actRemove,
     actShuffle, actRepeat, actRate, sanitizeState, safeUrl, titleFromUrl, parsePlaylist,
-    stateFromPlaylist, pickLeader, canControl, MAX_QUEUE,
+    stateFromPlaylist, pickLeader, canControl, MAX_QUEUE, normalizeEmail, parseSettings, MAX_OPERATORS,
 } from '../js/sync.js';
 
 const track = (n) => ({ title: `曲${n}`, url: `https://example.com/music/${n}.mp3` });
@@ -183,4 +183,34 @@ test('まとめ役と操作できる人', () => {
     const dyn = [p('1', { isHost: true, objectType: 'dynamic' }), p('2', { status: 'joined', objectType: 'dynamic' })];
     assert.equal(canControl(dyn[0], dyn), true);          // 持ち主
     assert.equal(canControl(dyn[1], dyn), false);         // 持ち主以外
+});
+
+test('メールの一覧があれば、一覧に載っている人だけが操作できる', () => {
+    const p = (id, extra = {}) => ({ id, email: null, isHost: false, isVisitor: false, objectType: 'static', status: 'subscribed', ...extra });
+    const ops = ['admin@example.com'];
+    const list = [p('1'), p('2')];
+    // 一覧に載っていれば、近くにいるだけでも操作できる（大文字・小文字は区別しない）
+    assert.equal(canControl(p('1', { email: ' Admin@Example.com ' }), list, ops), true);
+    // 載っていなければ、つながっていても操作できない
+    assert.equal(canControl(p('2', { email: 'member@example.com', status: 'joined' }), list, ops), false);
+    // メールが届いていなければ操作できない
+    assert.equal(canControl(p('3', { status: 'joined' }), list, ops), false);
+    // 動的オブジェクトの持ち主でも、載っていなければ操作できない
+    const dyn = [p('1', { isHost: true, objectType: 'dynamic', email: 'owner@example.com' })];
+    assert.equal(canControl(dyn[0], dyn, ops), false);
+    // 一覧が空なら、ふつうの決まり
+    assert.equal(canControl(p('2', { status: 'joined' }), list, []), true);
+});
+
+test('設定の読み取り: メールの形をしたものだけを、重複なく小文字でそろえる', () => {
+    assert.deepEqual(parseSettings({ operators: [' A@Example.com', 'a@example.com', 'b@example.org', 'not-an-email', 42, null, 'x y@z.com'] }),
+        { operators: ['a@example.com', 'b@example.org'] });
+    assert.deepEqual(parseSettings({}), { operators: [] });
+    assert.deepEqual(parseSettings(null), { operators: [] });
+    assert.deepEqual(parseSettings({ operators: 'a@example.com' }), { operators: [] });
+    const many = Array.from({ length: MAX_OPERATORS + 10 }, (_, i) => `u${i}@example.com`);
+    assert.equal(parseSettings({ operators: many }).operators.length, MAX_OPERATORS);
+    assert.equal(normalizeEmail('User@Example.COM'), 'user@example.com');
+    assert.equal(normalizeEmail('@example.com'), null);
+    assert.equal(normalizeEmail(undefined), null);
 });
