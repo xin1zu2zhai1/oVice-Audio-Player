@@ -5,6 +5,7 @@ import {
     advanceOnEnd, actPlay, actPause, actSeek, actSelect, actNext, actPrev, actAdd, actRemove,
     actShuffle, actRepeat, actRate, sanitizeState, safeUrl, titleFromUrl, parsePlaylist,
     stateFromPlaylist, pickLeader, canControl, MAX_QUEUE,
+    isDriveUrl, driveFileId, directMediaUrl, corsUnlikely,
 } from '../js/sync.js';
 
 const track = (n) => ({ title: `曲${n}`, url: `https://example.com/music/${n}.mp3` });
@@ -183,4 +184,76 @@ test('まとめ役と操作できる人', () => {
     const dyn = [p('1', { isHost: true, objectType: 'dynamic' }), p('2', { status: 'joined', objectType: 'dynamic' })];
     assert.equal(canControl(dyn[0], dyn), true);          // 持ち主
     assert.equal(canControl(dyn[1], dyn), false);         // 持ち主以外
+});
+
+const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+const DIRECT = `https://drive.google.com/uc?export=download&id=${ID}`;
+
+test('Google ドライブの共有リンクを、直接の URL に直す', () => {
+    for (const link of [
+        `https://drive.google.com/file/d/${ID}/view?usp=sharing`,
+        `https://drive.google.com/file/d/${ID}/view?usp=drive_link`,
+        `https://drive.google.com/file/d/${ID}`,
+        `https://drive.google.com/file/d/${ID}/preview`,
+        `https://drive.google.com/file/u/0/d/${ID}/view`,
+        `https://drive.google.com/open?id=${ID}`,
+        `https://drive.google.com/uc?id=${ID}&export=download`,
+        `https://drive.google.com/u/0/uc?id=${ID}&export=download`,
+        `https://docs.google.com/uc?export=open&id=${ID}`,
+        `https://drive.usercontent.google.com/download?id=${ID}&export=download`,
+    ]) {
+        assert.equal(driveFileId(link), ID, link);
+        assert.equal(directMediaUrl(link), DIRECT, link);
+    }
+    // 古い共有リンクの鍵は残す
+    assert.equal(directMediaUrl(`https://drive.google.com/file/d/${ID}/view?usp=sharing&resourcekey=0-abc_DEF`),
+        `${DIRECT}&resourcekey=0-abc_DEF`);
+    // 直した URL をもう一度通しても変わらない
+    assert.equal(directMediaUrl(DIRECT), DIRECT);
+});
+
+test('Google ドライブのフォルダーやファイル以外のリンクは、ファイル ID なし', () => {
+    assert.equal(driveFileId(`https://drive.google.com/drive/folders/${ID}?usp=sharing`), null);
+    assert.equal(driveFileId(`https://docs.google.com/document/d/${ID}/edit`), null);
+    assert.equal(driveFileId('https://drive.google.com/file/d/short/view'), null);
+    assert.equal(driveFileId(`https://example.com/file/d/${ID}/view`), null);
+    assert.equal(isDriveUrl(`https://drive.google.com/drive/folders/${ID}`), true);
+    assert.equal(isDriveUrl('https://example.com/a.mp3'), false);
+    assert.equal(isDriveUrl('not a url'), false);
+});
+
+test('Dropbox の共有リンクを dl.dropboxusercontent.com に直す', () => {
+    assert.equal(directMediaUrl('https://www.dropbox.com/scl/fi/abc123/song.mp3?rlkey=xyz&st=s1&dl=0'),
+        'https://dl.dropboxusercontent.com/scl/fi/abc123/song.mp3?rlkey=xyz&st=s1');
+    assert.equal(directMediaUrl('https://www.dropbox.com/s/abc123/song.mp3?dl=0'),
+        'https://dl.dropboxusercontent.com/s/abc123/song.mp3');
+    assert.equal(directMediaUrl('https://dropbox.com/scl/fi/abc123/song.mp3?rlkey=xyz&raw=1'),
+        'https://dl.dropboxusercontent.com/scl/fi/abc123/song.mp3?rlkey=xyz');
+    // フォルダーのリンクや、ほかのサイトはそのまま
+    const folder = 'https://www.dropbox.com/scl/fo/abc123/xyz?rlkey=k&dl=0';
+    assert.equal(directMediaUrl(folder), folder);
+    assert.equal(directMediaUrl('https://example.com/a.mp3?dl=0'), 'https://example.com/a.mp3?dl=0');
+});
+
+test('ドライブの曲は曲名の代わりの名前を付け、効果なしで再生する', () => {
+    assert.equal(titleFromUrl(DIRECT), 'Google ドライブの曲');
+    assert.equal(titleFromUrl('https://dl.dropboxusercontent.com/scl/fi/abc/%E6%9B%B2.mp3?rlkey=x'), '曲.mp3');
+    assert.equal(corsUnlikely(DIRECT), true);
+    assert.equal(corsUnlikely('https://dl.dropboxusercontent.com/s/abc/a.mp3'), false);
+    assert.equal(corsUnlikely('https://xin1zu2zhai1.github.io/ovice-BGM/music/a.mp3'), false);
+});
+
+test('プレイリストに書いた共有リンクも直す', () => {
+    const tracks = parsePlaylist({ tracks: [
+        { url: `https://drive.google.com/file/d/${ID}/view?usp=sharing`, title: 'ドライブの曲' },
+        { url: `https://drive.google.com/file/d/${ID}/view` },
+        { url: 'https://www.dropbox.com/scl/fi/abc/b.mp3?rlkey=k&dl=0' },
+        'local.mp3',
+    ] }, 'https://example.github.io/bgm/music/playlist.json');
+    assert.deepEqual(tracks, [
+        { title: 'ドライブの曲', url: DIRECT },
+        { title: 'Google ドライブの曲', url: DIRECT },
+        { title: 'b.mp3', url: 'https://dl.dropboxusercontent.com/scl/fi/abc/b.mp3?rlkey=k' },
+        { title: 'local.mp3', url: 'https://example.github.io/bgm/music/local.mp3' },
+    ]);
 });

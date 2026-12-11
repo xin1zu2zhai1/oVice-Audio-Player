@@ -6,8 +6,10 @@
 // - まとめ役（id が最小の人、動的オブジェクトなら持ち主）が数秒おきに状態を送り、ずれや取りこぼしを直す
 // - あとから来た人は「hello」を送り、まとめ役がいまの状態を返す
 // - 曲の終わりで次に進むのは、全員が同じ規則で自分で計算する（メッセージは送らない）
+// - 置き場所が許可（CORS）を出さない曲（Google ドライブなど）は、効果なしの audio で再生する
 import {
     emptyState, isNewer, sameVersion, sameContent, sanitizeState, safeUrl, titleFromUrl,
+    directMediaUrl, isDriveUrl, driveFileId, corsUnlikely,
     advanceOnEnd, actPlay, actPause, actSeek, actSelect, actNext, actPrev, actAdd, actRemove,
     actShuffle, actRepeat, actRate, parsePlaylist, stateFromPlaylist, pickLeader, canControl,
 } from './sync.js';
@@ -28,7 +30,11 @@ const DRIFT_BEAT = 1.5;
 const PLAYLIST_URL = new URL('music/playlist.json', location.href).href;
 
 const $ = (id) => document.getElementById(id);
-const audio = $('audio-element');
+// 効果あり（Web Audio を通す。置き場所の許可が要る）と、効果なし（そのまま鳴らす）の 2 つ
+const fxAudio = $('audio-element');
+const plainAudio = $('audio-plain');
+let audio = fxAudio;              // いま使っている方
+const fxNote = $('fx-note');
 const statusEl = $('status');
 const roleEl = $('role');
 const fileNameEl = $('file-name');
@@ -60,6 +66,7 @@ const repeatBtn = $('repeat-btn');
 const repeatOneBadge = $('repeat-one-badge');
 const addForm = $('add-form');
 const addUrl = $('add-url');
+const addTitle = $('add-title');
 
 const REPEAT_LABELS = { off: 'オフ', all: '全曲', one: '1曲' };
 const REMOVE_ICON = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>';
@@ -92,8 +99,9 @@ let lastBeat = 0;
 let isSeeking = false;
 let pendingSeek = null;
 let playlistError = '';
+const plainUrls = new Set();      // 効果ありで読めなかった（許可がない）曲の URL
 
-audio.volume = parseFloat(volumeSlider.value);
+fxAudio.volume = plainAudio.volume = parseFloat(volumeSlider.value);
 
 const client = createOviceClient({ onParticipants, onMessage });
 
@@ -147,13 +155,12 @@ function applyState(next, mode) {
 
 function syncAudio(mode) {
     const track = currentTrack();
-    audio.loop = S.repeat === 'one';
     if (!track) {
         if (loadedUrl) {
             loadedUrl = null;
-            audio.pause();
-            audio.removeAttribute('src');
-            audio.load();
+            unloadMedia(fxAudio);
+            unloadMedia(plainAudio);
+            updateFxNote();
         }
         resetTimeDisplay();
         hideCover();
@@ -162,14 +169,16 @@ function syncAudio(mode) {
     }
     if (loadedUrl !== track.url) {
         loadedUrl = track.url;
-        audio.preload = unlocked ? 'auto' : 'metadata';
-        audio.src = track.url;
+        const plain = plainUrls.has(track.url) || corsUnlikely(track.url);
+        loadMedia(track.url, plain);
         fileNameEl.classList.remove('error');
         fileNameEl.textContent = track.title;
         resetTimeDisplay();
-        showCover(track);
+        if (plain) hideCover(); // 許可がないので、カバー画像も読めない
+        else showCover(track);
         mode = 'load';
     }
+    audio.loop = S.repeat === 'one';
     audio.defaultPlaybackRate = S.rate;
     audio.playbackRate = S.rate;
     updateUnlock();
@@ -187,6 +196,27 @@ function syncAudio(mode) {
         if (!audio.paused) audio.pause();
         if (Math.abs(audio.currentTime - target) > 0.05) audio.currentTime = target;
     }
+}
+
+// 曲を読み込む。plain なら効果なしの audio を使う
+function loadMedia(url, plain) {
+    const next = plain ? plainAudio : fxAudio;
+    unloadMedia(plain ? fxAudio : plainAudio);
+    audio = next;
+    audio.preload = unlocked ? 'auto' : 'metadata';
+    audio.src = url;
+    updateFxNote();
+}
+
+function unloadMedia(el) {
+    if (!el.getAttribute('src')) return;
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+}
+
+function updateFxNote() {
+    fxNote.classList.toggle('hidden', !(loadedUrl && audio === plainAudio));
 }
 
 // ===== 音を出す =====
@@ -209,7 +239,7 @@ function initAudio() {
     panner.pan.value = parseFloat(panSlider.value);
 
     const compressor = audioContext.createDynamicsCompressor();
-    const source = audioContext.createMediaElementSource(audio);
+    const source = audioContext.createMediaElementSource(fxAudio);
 
     // Source -> Filter -> Panner -> Compressor -> Analyser -> Dest
     source.connect(bassFilter);
@@ -218,13 +248,13 @@ function initAudio() {
     compressor.connect(analyser);
     analyser.connect(audioContext.destination);
 
-    if (!audio.paused) startVisualizer();
+    if (!fxAudio.paused) startVisualizer();
 }
 
 function playAudio() {
     if (!audio.getAttribute('src')) return;
     initAudio();
-    if (audioContext.state === 'suspended') audioContext.resume();
+    if (audio === fxAudio && audioContext.state === 'suspended') audioContext.resume();
     const p = audio.play();
     if (p) {
         p.catch((err) => {
@@ -254,19 +284,21 @@ function tryAutoplay() {
     if (autoplayTried || unlocked) return;
     autoplayTried = true;
     initAudio();
+    const el = audio;
     const target = logicalPos();
-    if (Math.abs(audio.currentTime - target) > DRIFT_LOAD) audio.currentTime = target;
-    audio.play().then(async () => {
-        if (audioContext.state !== 'running') {
+    if (Math.abs(el.currentTime - target) > DRIFT_LOAD) el.currentTime = target;
+    el.play().then(async () => {
+        // 効果ありの audio は、AudioContext も動かないと音が出ない
+        if (el === fxAudio && audioContext.state !== 'running') {
             await Promise.race([audioContext.resume(), new Promise(r => setTimeout(r, 300))]);
         }
-        if (audioContext.state === 'running') {
+        if (el !== fxAudio || audioContext.state === 'running') {
             unlocked = true;
             audio.preload = 'auto';
             updateUnlock();
             syncAudio('load');
         } else {
-            audio.pause();
+            el.pause();
         }
     }).catch(() => {});
 }
@@ -280,35 +312,52 @@ unlockBtn.addEventListener('click', unlock);
 document.addEventListener('click', unlock, true);
 document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') unlock(); }, true);
 
-audio.addEventListener('loadedmetadata', () => {
+// 2 つの audio のうち、いま使っている方のイベントだけを扱う
+function onMedia(type, handler) {
+    for (const el of [fxAudio, plainAudio]) {
+        el.addEventListener(type, (e) => { if (e.target === audio) handler(e); });
+    }
+}
+
+onMedia('loadedmetadata', () => {
     updateDuration();
     syncAudio('load');
 });
-audio.addEventListener('durationchange', updateDuration);
+onMedia('durationchange', updateDuration);
 
-audio.addEventListener('play', () => {
+onMedia('play', () => {
+    if (audio !== fxAudio) return;
     // メディアキーなどページの外から再生された場合も音が出るようにする
     if (audioContext && audioContext.state === 'suspended') audioContext.resume();
     pausedFrames = 0;
     startVisualizer();
 });
 
-audio.addEventListener('timeupdate', () => {
+onMedia('timeupdate', () => {
     // 音が出ているときは、実際の再生位置を手元の位置にする
     if (audioActive() && !audio.seeking) setAnchor(audio.currentTime);
     updateTimeDisplay();
 });
 
-audio.addEventListener('ended', () => {
+onMedia('ended', () => {
     const d = trackDuration();
     if (S.playing && isFinite(d) && logicalPos() >= d - 1) handleEnd();
 });
 
-audio.addEventListener('error', () => {
+onMedia('error', () => {
     const t = currentTrack();
-    if (!t || !audio.getAttribute('src')) return;
+    if (!t || !audio.getAttribute('src') || loadedUrl !== t.url) return;
+    // 効果ありで読み始める前に失敗したら、置き場所の許可がないのかもしれない。効果なしで読み直す
+    if (audio === fxAudio && audio.readyState === 0) {
+        plainUrls.add(t.url);
+        hideCover();
+        loadMedia(t.url, true);
+        return;
+    }
     fileNameEl.classList.add('error');
-    fileNameEl.textContent = `再生できない曲です（見つからないか、外部からの再生が許可されていません）: ${t.title}`;
+    fileNameEl.textContent = isDriveUrl(t.url)
+        ? `再生できない曲です（共有が「リンクを知っている全員」になっているか確かめてください）: ${t.title}`
+        : `再生できない曲です（見つからないか、外部からの再生が許可されていません）: ${t.title}`;
 });
 
 // 曲の終わり: 全員が同じ規則で次に進む（版は変えず、送らない）
@@ -345,20 +394,43 @@ speedSlider.addEventListener('change', () => {
 
 addForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const url = safeUrl(addUrl.value.trim());
-    if (!url) {
+    const raw = safeUrl(addUrl.value.trim());
+    if (!raw) {
         addUrl.setCustomValidity('https:// で始まる曲の URL を入れてください');
         addUrl.reportValidity();
         return;
     }
+    if (isDriveUrl(raw) && !driveFileId(raw)) {
+        addUrl.setCustomValidity('Google ドライブは、曲のファイルごとの共有リンクを貼ってください（フォルダーのリンクは使えません）');
+        addUrl.reportValidity();
+        return;
+    }
+    // 共有リンクは、音声ファイルそのものの URL に直す
+    const url = safeUrl(directMediaUrl(raw));
+    if (!url) return;
+    const title = addTitle.value.replace(/\s+/g, ' ').trim() || titleFromUrl(url);
     addUrl.setCustomValidity('');
     addUrl.value = '';
-    act(actAdd(S, selfId, [{ title: titleFromUrl(url), url }]));
+    addTitle.value = '';
+    updateAddTitle();
+    act(actAdd(S, selfId, [{ title, url }]));
 });
-addUrl.addEventListener('input', () => addUrl.setCustomValidity(''));
+addUrl.addEventListener('input', () => {
+    addUrl.setCustomValidity('');
+    updateAddTitle();
+});
+
+// 曲名の欄は、URL を入れたときだけ出す（ドライブのリンクにはファイル名がないので、曲名を入れてもらう）
+function updateAddTitle() {
+    const value = addUrl.value.trim();
+    addTitle.classList.toggle('hidden', !value);
+    addTitle.placeholder = isDriveUrl(value) ? '曲名（ドライブのリンクには曲名がありません）' : '曲名（省略するとファイル名）';
+}
 
 // ===== 自分だけの設定（音量・音響効果・色） =====
-volumeSlider.addEventListener('input', () => { audio.volume = parseFloat(volumeSlider.value); });
+volumeSlider.addEventListener('input', () => {
+    fxAudio.volume = plainAudio.volume = parseFloat(volumeSlider.value);
+});
 
 panSlider.addEventListener('input', () => {
     const val = parseFloat(panSlider.value);
@@ -665,8 +737,8 @@ function renderFrame() {
         ctx.fillRect(x, canvasH - barHeight, barWidth - 1, barHeight);
         x += barWidth;
     }
-    // 一時停止中は、棒が下がりきったら（長くても約2秒で）描画を止める
-    if (audio.paused && (!hasSignal || ++pausedFrames > 120)) {
+    // 一時停止中は、棒が下がりきったら（長くても約2秒で）描画を止める（効果なしの曲の間も同じ）
+    if (fxAudio.paused && (!hasSignal || ++pausedFrames > 120)) {
         ctx.clearRect(0, 0, canvasW, canvasH);
         animationId = null;
         return;

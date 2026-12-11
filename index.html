@@ -22,6 +22,8 @@
             <div class="visual-wrap">
                 <div id="cover-bg"></div>
                 <canvas id="visualizer"></canvas>
+                <!-- 置き場所が許可していない曲（Google ドライブなど）は、効果なしで再生する -->
+                <p id="fx-note" class="fx-note hidden" title="この曲の置き場所は、ほかのサイトから音のデータを読むことを許可していません。棒グラフ・低音・左右・カバー画像は使えません">効果なしで再生中（置き場所の制限）</p>
                 <button id="unlock-btn" class="unlock hidden" type="button">
                     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0014 8v8a4.47 4.47 0 002.5-4zM14 3.23v2.06a7 7 0 010 13.42v2.06A9 9 0 0014 3.23z"></path></svg>
                     <span>タップして音を出す</span>
@@ -93,13 +95,20 @@
                 </div>
             </div>
             <form id="add-form" class="add-form">
-                <input id="add-url" type="url" placeholder="曲の URL を追加（https://…）" aria-label="曲の URL" class="shared" autocomplete="off">
-                <button type="submit" class="add-btn shared" title="キューに追加">＋</button>
+                <div class="add-row">
+                    <input id="add-url" type="url" placeholder="曲の URL・共有リンクを追加" title="曲の URL。Google ドライブや Dropbox の共有リンクも貼れます" aria-label="曲の URL" class="shared" autocomplete="off">
+                    <button type="submit" class="add-btn shared" title="キューに追加">＋</button>
+                </div>
+                <!-- URL を入れると出てくる -->
+                <input id="add-title" type="text" maxlength="200" placeholder="曲名（省略するとファイル名）" aria-label="曲名（省略可）" class="shared hidden" autocomplete="off">
             </form>
             <div id="playlist" class="playlist"></div>
         </div>
 
+        <!-- 効果あり（音のデータを読む。置き場所の許可（CORS）が要る） -->
         <audio id="audio-element" preload="metadata" crossorigin="anonymous"></audio>
+        <!-- 効果なし（許可のない置き場所の曲をそのまま再生する） -->
+        <audio id="audio-plain" preload="metadata"></audio>
     </main>
 </body>
 </html>

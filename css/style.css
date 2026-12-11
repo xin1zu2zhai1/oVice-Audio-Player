@@ -131,6 +131,24 @@ input {
     height: 100%;
 }
 
+/* 効果なしで再生している曲のお知らせ */
+.fx-note {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    margin: 0;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.7);
+    color: #fcd34d;
+    font-size: 10px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 /* 音を出すためのボタン（ブラウザは、ページを一度押すまで音を出させない） */
 .unlock {
     position: absolute;
@@ -389,8 +407,14 @@ button:disabled {
 
 .add-form {
     display: flex;
-    gap: 4px;
+    flex-direction: column;
+    gap: 3px;
     padding: 4px 6px 0;
+}
+
+.add-row {
+    display: flex;
+    gap: 4px;
 }
 
 .add-form input {
