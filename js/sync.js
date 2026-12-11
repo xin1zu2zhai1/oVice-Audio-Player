@@ -226,9 +226,9 @@ export function safeUrl(value, base) {
 }
 
 // ===== クラウドストレージの共有リンク =====
-// 共有リンクは閲覧ページ（HTML）を指すので、音声ファイルそのものの URL に書き換える
+// Google ドライブは、ほかのサイトのページからの再生を断る（403 を返す）ので使えない。
+// 貼られたら、読み込まずに理由を伝える
 const DRIVE_HOSTS = new Set(['drive.google.com', 'docs.google.com', 'drive.usercontent.google.com']);
-const DRIVE_ID = /^[A-Za-z0-9_-]{10,}$/;
 
 export function isDriveUrl(url) {
     try {
@@ -238,39 +238,15 @@ export function isDriveUrl(url) {
     }
 }
 
-// Google ドライブのファイル ID（フォルダーや、ファイルでないリンクなら null）
-export function driveFileId(url) {
-    let u;
-    try {
-        u = new URL(url);
-    } catch (e) {
-        return null;
-    }
-    if (!DRIVE_HOSTS.has(u.hostname)) return null;
-    // https://drive.google.com/file/d/<ID>/view?usp=sharing など
-    const m = u.pathname.match(/^\/file(?:\/u\/\d+)?\/d\/([^/]+)(?:\/|$)/);
-    if (m) return DRIVE_ID.test(m[1]) ? m[1] : null;
-    // https://drive.google.com/open?id=<ID>、…/uc?id=<ID>、drive.usercontent.google.com/download?id=<ID>
-    if (/^(?:\/u\/\d+)?\/(?:open|uc|download)\/?$/.test(u.pathname)) {
-        const id = u.searchParams.get('id');
-        if (id && DRIVE_ID.test(id)) return id;
-    }
-    return null;
-}
+export const DRIVE_UNSUPPORTED = 'Google ドライブの曲は再生できません（ドライブが、ほかのサイトからの再生を許可していないため）';
 
-// 共有リンクを直接の URL に直す。対象外のリンクはそのまま返す
+// 共有リンクを、音声ファイルそのものの URL に直す。対象外のリンクはそのまま返す
 export function directMediaUrl(url) {
     let u;
     try {
         u = new URL(url);
     } catch (e) {
         return url;
-    }
-    const id = driveFileId(url);
-    if (id) {
-        const key = u.searchParams.get('resourcekey'); // 古い共有リンクに付いている鍵
-        return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}` +
-            (key ? `&resourcekey=${encodeURIComponent(key)}` : '');
     }
     // Dropbox: https://www.dropbox.com/scl/fi/…/曲.mp3?rlkey=…&dl=0 → dl.dropboxusercontent.com
     if ((u.hostname === 'www.dropbox.com' || u.hostname === 'dropbox.com') && /^\/(?:s|scl\/fi)\//.test(u.pathname)) {
@@ -280,12 +256,6 @@ export function directMediaUrl(url) {
         return u.href;
     }
     return url;
-}
-
-// 置き場所が「ほかのサイトから音のデータを読む」許可（CORS）を出さないと分かっているか。
-// その曲は効果（棒グラフ・低音・左右）なしで再生する
-export function corsUnlikely(url) {
-    return isDriveUrl(url);
 }
 
 export function titleFromUrl(url) {
@@ -352,7 +322,7 @@ export function sameContent(a, b) {
 // ===== プレイリスト（music/playlist.json） =====
 // 形式: { "tracks": [ "file.mp3", { "file": "x.mp3", "title": "曲名" }, { "url": "https://...", "title": "..." } ] }
 // または配列だけ。file は playlist.json からの相対パス。
-// url には Google ドライブや Dropbox の共有リンクもそのまま書ける（直接の URL に直す）
+// url には Dropbox の共有リンクもそのまま書ける（直接の URL に直す）
 export function parsePlaylist(json, baseUrl) {
     const list = Array.isArray(json) ? json : (json && Array.isArray(json.tracks) ? json.tracks : []);
     const tracks = [];

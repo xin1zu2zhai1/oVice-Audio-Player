@@ -6,10 +6,10 @@
 // - まとめ役（id が最小の人、動的オブジェクトなら持ち主）が数秒おきに状態を送り、ずれや取りこぼしを直す
 // - あとから来た人は「hello」を送り、まとめ役がいまの状態を返す
 // - 曲の終わりで次に進むのは、全員が同じ規則で自分で計算する（メッセージは送らない）
-// - 置き場所が許可（CORS）を出さない曲（Google ドライブなど）は、効果なしの audio で再生する
+// - 置き場所が許可（CORS）を出さない曲は、効果なしの audio で再生する
 import {
     emptyState, isNewer, sameVersion, sameContent, sanitizeState, safeUrl, titleFromUrl,
-    directMediaUrl, isDriveUrl, driveFileId, corsUnlikely,
+    directMediaUrl, isDriveUrl, DRIVE_UNSUPPORTED,
     advanceOnEnd, actPlay, actPause, actSeek, actSelect, actNext, actPrev, actAdd, actRemove,
     actShuffle, actRepeat, actRate, parsePlaylist, stateFromPlaylist, pickLeader, canControl,
 } from './sync.js';
@@ -169,11 +169,23 @@ function syncAudio(mode) {
     }
     if (loadedUrl !== track.url) {
         loadedUrl = track.url;
-        const plain = plainUrls.has(track.url) || corsUnlikely(track.url);
+        resetTimeDisplay();
+        if (isDriveUrl(track.url)) {
+            // ドライブは再生を断るので、読み込まずに理由を出す（ほかの人の曲の進みは時間で合わせる）
+            unloadMedia(fxAudio);
+            unloadMedia(plainAudio);
+            audio = fxAudio;
+            updateFxNote();
+            hideCover();
+            fileNameEl.classList.add('error');
+            fileNameEl.textContent = `${DRIVE_UNSUPPORTED}: ${track.title}`;
+            updateUnlock();
+            return;
+        }
+        const plain = plainUrls.has(track.url);
         loadMedia(track.url, plain);
         fileNameEl.classList.remove('error');
         fileNameEl.textContent = track.title;
-        resetTimeDisplay();
         if (plain) hideCover(); // 許可がないので、カバー画像も読めない
         else showCover(track);
         mode = 'load';
@@ -355,9 +367,7 @@ onMedia('error', () => {
         return;
     }
     fileNameEl.classList.add('error');
-    fileNameEl.textContent = isDriveUrl(t.url)
-        ? `再生できない曲です（共有が「リンクを知っている全員」になっているか確かめてください）: ${t.title}`
-        : `再生できない曲です（見つからないか、外部からの再生が許可されていません）: ${t.title}`;
+    fileNameEl.textContent = `再生できない曲です（見つからないか、外部からの再生が許可されていません）: ${t.title}`;
 });
 
 // 曲の終わり: 全員が同じ規則で次に進む（版は変えず、送らない）
@@ -400,8 +410,8 @@ addForm.addEventListener('submit', (e) => {
         addUrl.reportValidity();
         return;
     }
-    if (isDriveUrl(raw) && !driveFileId(raw)) {
-        addUrl.setCustomValidity('Google ドライブは、曲のファイルごとの共有リンクを貼ってください（フォルダーのリンクは使えません）');
+    if (isDriveUrl(raw)) {
+        addUrl.setCustomValidity(`${DRIVE_UNSUPPORTED}。GitHub Pages など、ほかの置き場所の URL を使ってください`);
         addUrl.reportValidity();
         return;
     }
@@ -420,11 +430,9 @@ addUrl.addEventListener('input', () => {
     updateAddTitle();
 });
 
-// 曲名の欄は、URL を入れたときだけ出す（ドライブのリンクにはファイル名がないので、曲名を入れてもらう）
+// 曲名の欄は、URL を入れたときだけ出す
 function updateAddTitle() {
-    const value = addUrl.value.trim();
-    addTitle.classList.toggle('hidden', !value);
-    addTitle.placeholder = isDriveUrl(value) ? '曲名（ドライブのリンクには曲名がありません）' : '曲名（省略するとファイル名）';
+    addTitle.classList.toggle('hidden', !addUrl.value.trim());
 }
 
 // ===== 自分だけの設定（音量・音響効果・色） =====
