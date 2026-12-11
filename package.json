@@ -1,5 +1,5 @@
 {
-  "name": "ovice-bgm",
+  "name": "ovice-audio-player",
   "private": true,
   "type": "module",
   "description": "oVice のカスタムオブジェクトで、全員に同じ BGM を流すプレーヤー",

@@ -1,4 +1,4 @@
-// oVice BGM: 曲はネット上に置き、再生・停止などの操作を ovice_broadcast_message で全員に送る
+// oVice Audio Player: 曲はネット上に置き、再生・停止などの操作を ovice_broadcast_message で全員に送る
 //
 // しくみ
 // - 全員が同じ「共有状態」（sync.js）を持つ。操作した人は状態を新しい版にして、全員に送る

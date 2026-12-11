@@ -1,6 +1,8 @@
-# oVice BGM
+# oVice Audio Player
 
 oVice のカスタムオブジェクトとして置く、BGM プレーヤーです。オブジェクトの近くにいる人全員が、同じ曲を同じ位置で聞けます。
+
+動作見本: `https://xin1zu2zhai1.github.io/oVice-Audio-Player/`（デモ曲 2 曲入り）
 
 [audio_visual_player](https://github.com/xin1zu2zhai1/audio_visual_player) を元にしています。棒グラフのビジュアライザー、カバー画像の表示、音響効果、キュー・シャッフル・リピートは、元のプレーヤーと同じように使えます。
 
@@ -14,12 +16,16 @@ oVice のカスタムオブジェクトとして置く、BGM プレーヤーで�
 
 ## 使い始めるまで
 
-1. **GitHub Pages を有効にする**
-   リポジトリの Settings → Pages で、Branch を `main`、フォルダを `/ (root)` にして保存します。数分で次の URL から開けるようになります。
-   `https://xin1zu2zhai1.github.io/ovice-BGM/`
-2. **oVice に登録する**
+自分の曲を流すには、このリポジトリを自分の GitHub アカウントにコピーして使います。必要なのは GitHub の無料アカウントだけです。
+
+1. **リポジトリをコピーする**
+   このページの右上の「Fork」を押すと、自分のアカウントにコピーできます。
+2. **GitHub Pages を有効にする**
+   コピーしたリポジトリの Settings → Pages で、Branch を `main`、フォルダを `/ (root)` にして保存します。数分で次の URL から開けるようになります（`ユーザー名` は自分の GitHub のユーザー名）。
+   `https://ユーザー名.github.io/oVice-Audio-Player/`
+3. **oVice に登録する**
    oVice の管理者設定で、上の URL をカスタムプラグインとして登録します。そのうえで、スペースにオブジェクトとして置きます。
-3. **曲を入れる**（下の「曲の入れ方」）
+4. **曲を入れる**（下の「曲の入れ方」）
 
 最初からデモ曲が 2 曲入っているので、曲を入れる前でも動作を試せます。
 
