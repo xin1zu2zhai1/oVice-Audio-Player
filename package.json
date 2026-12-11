@@ -1,0 +1,9 @@
+{
+  "name": "ovice-bgm",
+  "private": true,
+  "type": "module",
+  "description": "oVice のカスタムオブジェクトで、全員に同じ BGM を流すプレーヤー",
+  "scripts": {
+    "test": "node --test"
+  }
+}

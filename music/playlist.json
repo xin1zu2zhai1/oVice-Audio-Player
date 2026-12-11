@@ -1,0 +1,6 @@
+{
+  "tracks": [
+    { "file": "demo-1.mp3", "title": "デモ曲 1（自動生成）" },
+    { "file": "demo-2.mp3", "title": "デモ曲 2（自動生成）" }
+  ]
+}

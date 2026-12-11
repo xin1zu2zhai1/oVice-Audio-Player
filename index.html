@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>oVice BGM</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script type="module" src="js/app.js"></script>
+</head>
+<body>
+    <main class="player">
+        <!-- 接続の状態（何人で聞いているか・操作できるか） -->
+        <div class="status-row">
+            <span id="status" class="status">接続中…</span>
+            <span id="role" class="role"></span>
+        </div>
+
+        <p id="file-name" class="file-name"></p>
+
+        <!-- ビジュアライザー（背景にカバー画像） -->
+        <div class="visual-area">
+            <div class="visual-wrap">
+                <div id="cover-bg"></div>
+                <canvas id="visualizer"></canvas>
+                <button id="unlock-btn" class="unlock hidden" type="button">
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0014 8v8a4.47 4.47 0 002.5-4zM14 3.23v2.06a7 7 0 010 13.42v2.06A9 9 0 0014 3.23z"></path></svg>
+                    <span>タップして音を出す</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- シークバー -->
+        <div class="seek-row">
+            <span id="current-time" class="time right">0:00</span>
+            <input id="seek-slider" class="shared" type="range" min="0" max="0" value="0" step="0.1" aria-label="再生位置（全員）">
+            <span id="duration" class="time">0:00</span>
+        </div>
+
+        <!-- 操作ボタン -->
+        <div class="controls">
+            <button id="queue-toggle" class="icon-btn small" type="button" title="キュー" aria-expanded="false">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10"></path></svg>
+            </button>
+            <button id="fx-toggle" class="icon-btn small amber" type="button" title="音響効果" aria-expanded="false">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+            </button>
+            <button id="theme-btn" class="icon-btn small purple" type="button" title="色を変更">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"></path></svg>
+            </button>
+            <button id="prev-btn" class="icon-btn plain shared" type="button" title="前の曲">
+                <svg fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"></path></svg>
+            </button>
+            <button id="play-btn" class="play-btn shared" type="button" title="再生">
+                <svg id="play-icon" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg>
+                <svg id="pause-icon" class="hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"></path></svg>
+            </button>
+            <button id="next-btn" class="icon-btn plain shared" type="button" title="次の曲">
+                <svg fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6zm9-12h2v12h-2z"></path></svg>
+            </button>
+            <input id="volume-slider" class="volume" type="range" min="0" max="1" step="0.01" value="0.33" aria-label="音量（自分だけ）" title="音量（自分だけ）">
+        </div>
+
+        <!-- 音響効果 -->
+        <div id="fx-panel" class="panel fx-panel hidden">
+            <div class="fx-grid">
+                <label class="fx">
+                    <span class="fx-label">再生速度（全員） <span>x<span id="speed-val">1.0</span></span></span>
+                    <input id="speed-slider" class="shared" type="range" min="0.5" max="2" step="0.1" value="1">
+                </label>
+                <label class="fx">
+                    <span class="fx-label">左右バランス <span id="pan-val">Center</span></span>
+                    <input id="pan-slider" type="range" min="-1" max="1" step="0.1" value="0">
+                </label>
+                <label class="fx wide">
+                    <span class="fx-label">低音ブースト (Bass) <span><span id="bass-val">0</span> dB</span></span>
+                    <input id="bass-slider" type="range" min="0" max="15" step="1" value="0">
+                </label>
+            </div>
+        </div>
+
+        <!-- キュー -->
+        <div id="playlist-container" class="panel queue hidden">
+            <div class="queue-head">
+                <span id="queue-count">キュー</span>
+                <div class="queue-modes">
+                    <button id="shuffle-btn" class="mode-btn shared" type="button" title="シャッフル: オフ" aria-pressed="false">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"></path></svg>
+                    </button>
+                    <button id="repeat-btn" class="mode-btn on shared" type="button" title="リピート: 全曲">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 1l4 4-4 4M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"></path></svg>
+                        <span id="repeat-one-badge" class="badge hidden">1</span>
+                    </button>
+                </div>
+            </div>
+            <form id="add-form" class="add-form">
+                <input id="add-url" type="url" placeholder="曲の URL を追加（https://…）" aria-label="曲の URL" class="shared" autocomplete="off">
+                <button type="submit" class="add-btn shared" title="キューに追加">＋</button>
+            </form>
+            <div id="playlist" class="playlist"></div>
+        </div>
+
+        <audio id="audio-element" preload="metadata" crossorigin="anonymous"></audio>
+    </main>
+</body>
+</html>
