@@ -1,15 +1,15 @@
 {
   "tracks": [
     { "file": "Hard to Get.mp3", "title": "Hard to Get" },
-    { "file": "Isle.mp3", "title": "Isle" },
-    { "file": "Yearning for you.mp3", "title": "Yearning for you" },
-    { "file": "いつもきっと.mp3", "title": "いつもきっと" },
-    { "file": "カート・コバーンに花束を(SE).mp3", "title": "カート・コバーンに花束を(SE)" },
-    { "file": "チャイナ・ブルー.mp3", "title": "チャイナ・ブルー" },
-    { "file": "銀の時計.mp3", "title": "銀の時計" },
-    { "file": "祝福.mp3", "title": "祝福" },
     { "file": "茶香與雨水（カフェ）.mp3", "title": "茶香與雨水（カフェ）" },
+    { "file": "祝福.mp3", "title": "祝福" },
+    { "file": "チャイナ・ブルー.mp3", "title": "チャイナ・ブルー" },
+    { "file": "いつもきっと.mp3", "title": "いつもきっと" },
+    { "file": "Isle.mp3", "title": "Isle" },
     { "file": "琥珀の刻.mp3", "title": "琥珀の刻" },
+    { "file": "Yearning for you.mp3", "title": "Yearning for you" },
+    { "file": "銀の時計.mp3", "title": "銀の時計" },
+    { "file": "カート・コバーンに花束を(SE).mp3", "title": "カート・コバーンに花束を(SE)" },
     { "file": "demo-1.mp3", "title": "デモ曲 1（自動生成）" },
     { "file": "demo-2.mp3", "title": "デモ曲 2（自動生成）" }
   ]
